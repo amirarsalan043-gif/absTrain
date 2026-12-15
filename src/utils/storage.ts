@@ -11,6 +11,7 @@ export const DEFAULT_STATE: AppState = {
   settings: {
     unit: 'kg',
     soundEnabled: true,
+    burnMode: 'hard',
   },
 }
 
@@ -46,6 +47,12 @@ export function loadState(): AppState {
       settings: {
         unit: parsed.settings?.unit === 'lb' ? 'lb' : 'kg',
         soundEnabled: parsed.settings?.soundEnabled ?? true,
+        burnMode:
+          parsed.settings?.burnMode === 'standard' ||
+          parsed.settings?.burnMode === 'hard' ||
+          parsed.settings?.burnMode === 'beast'
+            ? parsed.settings.burnMode
+            : 'hard',
         goalWeightKg:
           typeof parsed.settings?.goalWeightKg === 'number' ? parsed.settings.goalWeightKg : undefined,
       },

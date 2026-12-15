@@ -1,12 +1,12 @@
 import { EXERCISES } from '../data/exercises'
-import type { DailyWorkout, Exercise, ExerciseCategory } from '../types'
+import type { BurnMode, DailyWorkout, Exercise, ExerciseCategory } from '../types'
 
 function getPhase(day: number): { number: number; name: string } {
-  if (day <= 7) return { number: 1, name: 'Ignition' }
-  if (day <= 14) return { number: 2, name: 'Fat Burn' }
-  if (day <= 21) return { number: 3, name: 'Core Sculpt' }
-  if (day <= 30) return { number: 4, name: 'Shred Peak' }
-  return { number: 5, name: 'Mastery' }
+  if (day <= 7) return { number: 1, name: 'Ignition Shred' }
+  if (day <= 14) return { number: 2, name: 'Metabolic Burn' }
+  if (day <= 21) return { number: 3, name: 'Core Torch' }
+  if (day <= 30) return { number: 4, name: 'Extreme Shred' }
+  return { number: 5, name: 'Elite Mastery' }
 }
 
 /**
@@ -36,36 +36,55 @@ function pickByCategory(
   return picked
 }
 
-function computeParameters(day: number, difficultyOffset: number) {
-  const effectiveLevel = Math.max(1, day + difficultyOffset * 2)
+function computeParameters(day: number, difficultyOffset: number, burnMode: BurnMode) {
+  const modeBonus = burnMode === 'beast' ? 8 : burnMode === 'hard' ? 3 : 0
+  const effectiveLevel = Math.max(1, day + difficultyOffset * 2 + modeBonus)
 
-  // Work interval scales smoothly from 25s (Day 1) up to 48s (Mastery)
-  const workSec = Math.min(48, 24 + Math.ceil(effectiveLevel * 0.8))
+  // High-burn intervals: starts at 35s on Hard Day 1 (40s+ on Beast) and climbs up to 55s
+  const workSec = Math.min(55, 32 + Math.ceil(effectiveLevel * 0.85))
 
-  // Rest tightens smoothly from 20s (Day 1) down to 10s as conditioning builds
-  const restSec = Math.max(10, 20 - Math.floor((effectiveLevel - 1) / 3))
+  // Short rest keeps heart rate spiked in the fat-burning zone (15s down to 10s)
+  const restSec = Math.max(10, 16 - Math.floor((effectiveLevel - 1) / 4))
 
-  // Rounds progress: 2 -> 3 -> 4
-  const rounds = effectiveLevel <= 7 ? 2 : effectiveLevel <= 21 ? 3 : 4
+  // Higher round volume for real calorie burn: 3 -> 4 -> 5 rounds
+  const rounds =
+    burnMode === 'beast'
+      ? effectiveLevel <= 14
+        ? 4
+        : 5
+      : effectiveLevel <= 9
+        ? 3
+        : effectiveLevel <= 22
+          ? 4
+          : 5
 
-  // Moves per circuit: 5 -> 6 -> 7 -> 8
+  // Exercises per circuit: 6 -> 7 -> 8 -> 9 moves
   const moveCount =
-    effectiveLevel <= 4 ? 5 : effectiveLevel <= 11 ? 6 : effectiveLevel <= 22 ? 7 : 8
+    effectiveLevel <= 6 ? 6 : effectiveLevel <= 14 ? 7 : effectiveLevel <= 24 ? 8 : 9
 
-  const roundRestSec = effectiveLevel <= 10 ? 45 : 35
+  const roundRestSec = burnMode === 'beast' ? 25 : effectiveLevel <= 10 ? 35 : 30
 
-  const maxTier: 1 | 2 | 3 = effectiveLevel <= 3 ? 1 : effectiveLevel <= 12 ? 2 : 3
-  const minTier: 1 | 2 | 3 = effectiveLevel <= 8 ? 1 : effectiveLevel <= 22 ? 2 : 2
+  // Unlock Tier 2 & Tier 3 sweat-inducing moves quickly
+  const maxTier: 1 | 2 | 3 = effectiveLevel <= 3 ? 2 : effectiveLevel <= 9 ? 2 : 3
+  const minTier: 1 | 2 | 3 = effectiveLevel <= 11 ? 1 : 2
 
   return { effectiveLevel, workSec, restSec, rounds, moveCount, roundRestSec, maxTier, minTier }
 }
 
-function estimateCalories(exercises: Exercise[], workSec: number, rounds: number, weightKg = 78): number {
+function estimateCalories(
+  exercises: Exercise[],
+  workSec: number,
+  restSec: number,
+  rounds: number,
+  weightKg = 78
+): number {
   const avgMet = exercises.reduce((sum, e) => sum + e.met, 0) / exercises.length
-  const totalWorkMinutes = (exercises.length * workSec * rounds) / 60
-  // Standard kcal/min formula: MET * 3.5 * weightKg / 200 (plus EPOC/rest heart-rate carry ~15%)
-  const kcal = avgMet * 3.5 * (weightKg / 200) * totalWorkMinutes * 1.15
-  return Math.round(kcal)
+  const totalWorkMin = (exercises.length * workSec * rounds) / 60
+  const totalRestMin = (Math.max(0, exercises.length - 1) * restSec * rounds) / 60
+  // Work calories + elevated heart-rate rest calories (active HIIT recovery ~3.8 MET) + 12% EPOC afterburn
+  const workKcal = avgMet * 3.5 * (weightKg / 200) * totalWorkMin
+  const restKcal = 3.8 * 3.5 * (weightKg / 200) * totalRestMin
+  return Math.round((workKcal + restKcal) * 1.12)
 }
 
 function totalWorkoutSeconds(
@@ -82,7 +101,8 @@ function totalWorkoutSeconds(
 export function generateDailyWorkout(
   programDay: number,
   difficultyOffset = 0,
-  userWeightKg = 78
+  userWeightKg = 78,
+  burnMode: BurnMode = 'hard'
 ): DailyWorkout {
   const safeDay = Math.max(1, programDay)
   const phase = getPhase(safeDay)
@@ -90,10 +110,10 @@ export function generateDailyWorkout(
 
   if (isRecovery) {
     const recoveryExercises = EXERCISES.filter((e) => e.category === 'recovery')
-    const workSec = 35
-    const restSec = 15
-    const rounds = 2
-    const roundRestSec = 30
+    const workSec = burnMode === 'beast' ? 45 : 40
+    const restSec = 12
+    const rounds = 3
+    const roundRestSec = 25
     const totalDurationSec = totalWorkoutSeconds(
       recoveryExercises.length,
       workSec,
@@ -103,8 +123,8 @@ export function generateDailyWorkout(
     )
     return {
       programDay: safeDay,
-      title: 'Active Recovery & Deep Core',
-      subtitle: 'Restore your spine, flush soreness, and keep your streak alive.',
+      title: 'Active Recovery & Core Flow',
+      subtitle: 'Keep burning calories while flushing soreness for tomorrow’s jump.',
       phaseName: phase.name,
       phaseNumber: phase.number,
       isRecovery: true,
@@ -114,16 +134,22 @@ export function generateDailyWorkout(
       rounds,
       exercises: recoveryExercises,
       totalDurationSec,
-      estimatedCalories: estimateCalories(recoveryExercises, workSec, rounds, userWeightKg),
-      intensityScore: 30,
-      progressionNote: 'Scheduled recovery day — tomorrow steps up in intensity',
+      estimatedCalories: estimateCalories(
+        recoveryExercises,
+        workSec,
+        restSec,
+        rounds,
+        userWeightKg
+      ),
+      intensityScore: 48,
+      progressionNote: 'Active recovery day — tomorrow ramps up even harder',
     }
   }
 
-  const params = computeParameters(safeDay, difficultyOffset)
-  const prevParams = safeDay > 1 ? computeParameters(safeDay - 1, difficultyOffset) : null
+  const params = computeParameters(safeDay, difficultyOffset, burnMode)
+  const prevParams = safeDay > 1 ? computeParameters(safeDay - 1, difficultyOffset, burnMode) : null
 
-  // Alternate training emphasis across non-recovery days so fat burn + full abs stay balanced
+  // Heavy fat-burn + abs interleaving (50% high-MET HIIT + 50% hard abs = max calorie torch)
   const focusCycle = (safeDay - Math.floor(safeDay / 7)) % 3
   const focusTemplates: {
     title: string
@@ -131,45 +157,48 @@ export function generateDailyWorkout(
     pattern: ExerciseCategory[]
   }[] = [
     {
-      title: 'Metabolic Fat Burn & Full Abs',
-      subtitle: 'HIIT bursts paired with upper & lower ab sculptors.',
+      title: 'Max Calorie Torch & Full Abs',
+      subtitle: 'Non-stop HIIT fat burners stacked with upper & lower ab shredders.',
       pattern: [
         'fat-burn',
         'upper-abs',
         'fat-burn',
         'lower-abs',
+        'fat-burn',
         'deep-core',
         'fat-burn',
         'obliques',
-        'lower-abs',
+        'fat-burn',
       ],
     },
     {
-      title: 'Lower Belly & Oblique Shred',
-      subtitle: 'Targets stubborn lower abs and waist while torching calories.',
+      title: 'HIIT Belly Fat & Oblique Blast',
+      subtitle: 'High-output metabolic bursts targeting stubborn lower abs and waist.',
       pattern: [
         'fat-burn',
         'lower-abs',
+        'fat-burn',
         'obliques',
         'fat-burn',
         'lower-abs',
+        'fat-burn',
         'deep-core',
         'fat-burn',
-        'obliques',
       ],
     },
     {
-      title: 'HIIT Core Torch Circuit',
-      subtitle: 'High-tempo fat-loss intervals with deep core finishers.',
+      title: 'Extreme Core Conditioning',
+      subtitle: 'Brutal heart-rate spikes paired with deep core & six-pack finishers.',
       pattern: [
         'fat-burn',
         'deep-core',
         'fat-burn',
         'upper-abs',
+        'fat-burn',
         'obliques',
         'fat-burn',
         'lower-abs',
-        'deep-core',
+        'fat-burn',
       ],
     },
   ]
@@ -180,7 +209,7 @@ export function generateDailyWorkout(
 
   for (let i = 0; i < params.moveCount; i++) {
     const category = template.pattern[i % template.pattern.length]
-    const ex = pickByCategory(category, params.maxTier, params.minTier, safeDay * 3 + i, usedIds)
+    const ex = pickByCategory(category, params.maxTier, params.minTier, safeDay * 5 + i, usedIds)
     exercises.push(ex)
   }
 
@@ -195,30 +224,33 @@ export function generateDailyWorkout(
   const intensityScore = Math.min(
     100,
     Math.round(
-      ((params.workSec / 48) * 35 +
-        ((21 - params.restSec) / 10) * 20 +
-        (params.rounds / 4) * 25 +
-        (params.moveCount / 8) * 20)
+      (params.workSec / 55) * 35 +
+        ((16 - params.restSec) / 6) * 20 +
+        (params.rounds / 5) * 25 +
+        (params.moveCount / 9) * 20
     )
   )
 
-  // Clear human-readable badge showing HOW today got harder than yesterday
   const deltas: string[] = []
   if (!prevParams || (safeDay - 1) % 7 === 0) {
     if (safeDay === 1) {
-      deltas.push('Day 1 baseline — builds automatically every day')
+      deltas.push(
+        burnMode === 'beast'
+          ? 'Beast Mode active — max calorie burn from Day 1'
+          : 'High-burn baseline — gets harder every completed day'
+      )
     } else {
-      deltas.push(`Fresh week step-up · ${params.workSec}s work / ${params.restSec}s rest`)
+      deltas.push(`New week jump · ${params.rounds} rounds @ ${params.workSec}s/${params.restSec}s`)
     }
   } else {
     if (params.rounds > prevParams.rounds) deltas.push(`+1 round (${params.rounds} total)`)
-    if (params.moveCount > prevParams.moveCount) deltas.push(`+1 exercise (${params.moveCount} moves)`)
+    if (params.moveCount > prevParams.moveCount) deltas.push(`+1 move (${params.moveCount} exercises)`)
     if (params.workSec > prevParams.workSec)
       deltas.push(`+${params.workSec - prevParams.workSec}s work interval`)
     if (params.restSec < prevParams.restSec)
       deltas.push(`-${prevParams.restSec - params.restSec}s rest`)
-    if (params.maxTier > prevParams.maxTier) deltas.push(`Tier ${params.maxTier} moves unlocked`)
-    if (deltas.length === 0) deltas.push('Rotated core angles for progressive overload')
+    if (params.maxTier > prevParams.maxTier) deltas.push(`Tier ${params.maxTier} killer moves unlocked`)
+    if (deltas.length === 0) deltas.push('Fresh high-MET combos for progressive overload')
   }
 
   return {
@@ -234,7 +266,13 @@ export function generateDailyWorkout(
     rounds: params.rounds,
     exercises,
     totalDurationSec,
-    estimatedCalories: estimateCalories(exercises, params.workSec, params.rounds, userWeightKg),
+    estimatedCalories: estimateCalories(
+      exercises,
+      params.workSec,
+      params.restSec,
+      params.rounds,
+      userWeightKg
+    ),
     intensityScore,
     progressionNote: deltas.slice(0, 2).join(' · '),
   }

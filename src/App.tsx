@@ -5,7 +5,7 @@ import { ProgressView } from './components/ProgressView'
 import { TodayView } from './components/TodayView'
 import { WorkoutPlayer } from './components/WorkoutPlayer'
 import { generateDailyWorkout } from './engine/workoutGenerator'
-import type { AppState, DailyHabits, EffortRating } from './types'
+import type { AppState, BurnMode, DailyHabits, EffortRating } from './types'
 import {
   calculateStreaks,
   DEFAULT_STATE,
@@ -38,8 +38,14 @@ export default function App() {
   }, [state.weights])
 
   const workout = useMemo(
-    () => generateDailyWorkout(state.programDay, state.difficultyOffset, latestWeightKg),
-    [state.programDay, state.difficultyOffset, latestWeightKg]
+    () =>
+      generateDailyWorkout(
+        state.programDay,
+        state.difficultyOffset,
+        latestWeightKg,
+        state.settings.burnMode
+      ),
+    [state.programDay, state.difficultyOffset, latestWeightKg, state.settings.burnMode]
   )
 
   const { currentStreak, bestStreak } = useMemo(
@@ -139,6 +145,16 @@ export default function App() {
     }))
   }
 
+  const handleChangeBurnMode = (burnMode: BurnMode) => {
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        burnMode,
+      },
+    }))
+  }
+
   return (
     <div className="min-h-dvh bg-[#0B0D12] text-[#F5F7FA]">
       {/* Centered mobile-app shell */}
@@ -149,6 +165,8 @@ export default function App() {
             todayCompletion={todayCompletion}
             currentStreak={currentStreak}
             habits={todayHabits}
+            burnMode={state.settings.burnMode}
+            onChangeBurnMode={handleChangeBurnMode}
             onStartWorkout={() => setIsPlaying(true)}
             onToggleHabit={handleToggleHabit}
           />

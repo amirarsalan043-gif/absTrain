@@ -81,9 +81,12 @@ export interface WeightEntry {
   value: number // stored in user's current unit or kg? Store in kg internally, convert for display!
 }
 
+export type BurnMode = 'standard' | 'hard' | 'beast'
+
 export interface UserSettings {
   unit: 'kg' | 'lb'
   soundEnabled: boolean
+  burnMode: BurnMode
   goalWeightKg?: number
 }
 

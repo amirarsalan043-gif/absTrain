@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { CATEGORY_META } from '../data/exercises'
 import { formatDurationShort } from '../engine/workoutGenerator'
-import type { DailyHabits, DailyWorkout, WorkoutLog } from '../types'
+import type { BurnMode, DailyHabits, DailyWorkout, WorkoutLog } from '../types'
 import { ExerciseIllustration } from './ExerciseIllustration'
 
 interface Props {
@@ -24,6 +24,8 @@ interface Props {
   todayCompletion?: WorkoutLog
   currentStreak: number
   habits: DailyHabits
+  burnMode: BurnMode
+  onChangeBurnMode: (mode: BurnMode) => void
   onStartWorkout: () => void
   onToggleHabit: (key: keyof DailyHabits) => void
 }
@@ -33,6 +35,8 @@ export function TodayView({
   todayCompletion,
   currentStreak,
   habits,
+  burnMode,
+  onChangeBurnMode,
   onStartWorkout,
   onToggleHabit,
 }: Props) {
@@ -149,6 +153,32 @@ export function TodayView({
                 ~{workout.estimatedCalories} <span className="text-xs font-medium text-[#8A94A6]">kcal</span>
               </p>
             </div>
+          </div>
+
+          {/* Intensity Mode Switcher */}
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#0D1017] border border-[#1E2433] p-1">
+            {(
+              [
+                { id: 'standard', label: 'Standard' },
+                { id: 'hard', label: 'Hard Burn' },
+                { id: 'beast', label: 'Beast 🔥' },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => onChangeBurnMode(m.id)}
+                className={`flex-1 rounded-xl py-2 text-xs font-bold transition cursor-pointer ${
+                  burnMode === m.id
+                    ? m.id === 'beast'
+                      ? 'bg-gradient-to-r from-[#FF4229] to-[#FF7A45] text-white shadow-sm'
+                      : 'bg-[#1F2636] text-white'
+                    : 'text-[#6F7B91] hover:text-[#CBD5E1]'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
           </div>
 
           {/* CTA Button */}
